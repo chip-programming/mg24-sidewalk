@@ -4,6 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - .github/workflows/build.yml
+      - ci/**
+      - pkg.slt
+      - pkg.lock
 
 permissions:
   contents: read
@@ -37,7 +42,9 @@ jobs:
         run: |
           set -euo pipefail
           slt --version
-          slt list simplicity-sdk sidewalk --versions | tee diagnostics/packages.txt
+          for PACKAGE in simplicity-sdk sidewalk commander; do
+            slt list "$PACKAGE" --versions
+          done | tee diagnostics/packages.txt
           RECIPE=pkg.slt
           if [ -f pkg.lock ]; then RECIPE=pkg.lock; fi
           slt install -f "$RECIPE" --non-interactive 2>&1 | tee diagnostics/install.log

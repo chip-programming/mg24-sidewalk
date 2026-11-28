@@ -1,15 +1,46 @@
-# BRD2703A Amazon Sidewalk BLE prototype
+# BRD2703A Amazon Sidewalk BLE 原型
 
-Target: EFR32MG24B210F1536IM48 on the BRD2703A xG24 Explorer Kit.
+目标硬件：**BRD2703A xG24 Explorer Kit / EFR32MG24B210F1536IM48**。
 
-Firmware is built on GitHub Actions using Silicon Labs' official headless tools. Simplicity Studio and the SDK are not required on the Windows flashing computer. The initial workflow checks the available SDK packages before adding the board-specific generation and build steps.
+固件在 GitHub Actions 构建。本机不需要安装 Simplicity Studio 或 SDK，后续烧录可使用现有 Commander。当前范围只有构建验证，尚未烧录、创建 AWS 设备身份或完成无线测试。
 
-This is an experimental BLE-only port. Compilation, on-board startup, registration, traffic, and power-cycle recovery are separate checks; none is implied by the others. No SX1262 or LR1110 is required for the BLE transport.
+## 运行构建
 
-The public repository contains build configuration only. AWS credentials, per-device private keys, manufacturing data, and device registration state must remain local. They are not needed to compile the application.
+1. 打开 [Build BRD2703A BLE](https://github.com/chip-programming/mg24-sidewalk/actions/workflows/build.yml)。
+2. 选择 **Run workflow → main → Run workflow**。修改构建脚本、工作流或依赖清单后推送 `main` 也会触发构建。
+3. 等待 `Install SDK and build tools`、`Generate and build BRD2703A BLE` 和 `Upload application firmware` 都成功。
+4. 在该次运行的 **Artifacts** 下载 `brd2703a-sidewalk-ble-<提交 SHA>`。只有诊断包时，不能认为已产出固件。
+5. 解压后核对 `manifest.json` 中的板号、MCU、提交 SHA 和各文件 SHA-256。固件包保留 30 天，到期后可重新构建。
 
-References:
+无需 AWS Secret、Silicon Labs Secret 或连接 USB 开发板。当前公开 SDK 安装已在干净的 GitHub runner 上验证，无须芯科登录。若未来下载权限改变，安装步骤会失败，不能用空产物冒充构建成功。
+
+## 工程与适配
+
+`ci/build.py` 从官方安装包中的 **Hello Neighbor** 生成工程，不在仓库复制整个 SDK。使用真实 `brd2703a` 板级组件和 MG24 内置 BLE，无须 SX1262/LR1110。
+
+适配脚本明确选单个 BTN0，移除外置 sub-GHz 组件和桌面 Assistant 集成，把默认链路设为 BLE，并移除该示例对 BRD2703 的界面过滤。随后检查生成的组件目录，确保 BLE 和 BTN0 存在、BTN1 和 sub-GHz 不存在。没有使用 `--force` 跳过 SLC 错误。
+
+官方 2.9.3 安装包仍带 BRD2703 示例过滤；本仓库是实验性板级适配，不能据此声称官方对本板的完整认证。编译、实机启动、BLE 注册、上下行、掉电恢复分别验收。
+
+## 版本和产物
+
+- SLT 1.2.3-109，下载后校验固定 SHA-256。
+- Simplicity SDK 2026.6.2、Amazon Sidewalk 2.9.3。
+- SLC、ARM GCC、Java、CMake、Ninja、Commander 使用 SLT 安装的工具。
+- `pkg.slt` 定义依赖，SLT 生成的 `pkg.lock` 记录完整版本；有锁文件时优先按锁文件安装。
+
+应用包包括生成的 S37/HEX、ELF（`.out` 或 `.elf`）、MAP、`manifest.json` 和 `pkg.lock`。以实际产物为准，不保证每种扩展名都生成。诊断包包含安装/编译日志、原始与适配后的 SLCP、关键生成配置。
+
+失败时先看失败步骤及 `brd2703a-build-diagnostics`。安装失败检查包版本/下载；生成失败检查板级组件；编译失败查看第一条编译或链接错误，避免仅根据末尾 Python traceback 判断原因。
+
+## 与后续接入的关系
+
+固件包只包含应用，不包含设备制造身份（MFG）、证书私钥、AWS 凭据或注册状态。没有身份的应用不能完成真实 Sidewalk 注册。后续按“实机启动 → AWS 资源 → 本地生成与烧录身份 → 网关注册/同步 → 上下行 → 掉电恢复”推进。
+
+## 官方依据
 
 - [Silicon Labs SLT installation](https://docs.silabs.com/simplicity-installer-slt/latest/slt-cli/slt-getting-started-slt-cli-first-time-installation-setup)
 - [Reproducible SLC build environment](https://docs.silabs.com/simplicity-slc/6.0.22/slc-common-workflows/create-a-reproducible-build-environment)
+- [Headless CI/CD](https://docs.silabs.com/simplicity-slc/6.0.22/slc-common-workflows/automate-builds-with-cicd)
+- [Commander post-build](https://docs.silabs.com/simplicity-commander/latest/simplicity-commander-commands/post-build-command)
 - [BRD2703A hardware](https://www.silabs.com/development-tools/wireless/efr32xg24-explorer-kit)
