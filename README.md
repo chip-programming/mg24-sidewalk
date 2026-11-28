@@ -4,6 +4,21 @@
 
 固件在 GitHub Actions 构建。本机不需要安装 Simplicity Studio 或 SDK，后续烧录可使用现有 Commander。当前范围只有构建验证，尚未烧录、创建 AWS 设备身份或完成无线测试。
 
+## 已通过的构建
+
+**2026-11-28：[运行 46108853824](https://github.com/chip-programming/mg24-sidewalk/actions/runs/46108853824) 成功，耗时约 2 分钟。** 固件对应提交 `7d2a34c7b761bce48977df3600aa9e9f08869be5`。
+
+- [下载应用固件包](https://github.com/chip-programming/mg24-sidewalk/actions/runs/46108853824/artifacts/15248737252)：S37、HEX、ELF `.out`、MAP、清单和版本锁文件。
+- [下载构建诊断包](https://github.com/chip-programming/mg24-sidewalk/actions/runs/46108853824/artifacts/15248329275)：安装/编译日志和生成配置。
+- 已核对实际编译目标 `EFR32MG24B210F1536IM48`、`SL_BLE_SUPPORTED`，未启用 FSK/CSS；BTN0 为 PB2，无 BTN1。
+- 四个应用产物下载到本机后，文件长度和 SHA-256 均与 `manifest.json` 一致。
+
+S37 的 SHA-256：`c3ba1b5c145b0a4482bdc9b0dd475ee803b69799fe72512a2999d0d19d552877`。
+
+链接结果：Flash 使用 **348,476 B**，占本工程链接区的 **22.27%**。日志显示 RAM 100%，MAP 表明 `.memory_manager_heap` 将剩余 RAM 预留到 `0x20040000`；其中堆区为 223,616 B，堆之前为 38,528 B。这是链接布局，不能用来判断运行时峰值或泄漏，须留到实机验证。
+
+官方示例 `app_process.c` 保留一条丢弃 `const` 限定的编译警告，未修改上游应用逻辑。当前构建成功不代表硬件或协议功能已通过。
+
 ## 运行构建
 
 1. 打开 [Build BRD2703A BLE](https://github.com/chip-programming/mg24-sidewalk/actions/workflows/build.yml)。
