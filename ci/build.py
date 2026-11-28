@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -72,10 +73,12 @@ def main():
     # Configurator/Assistant files are GUI integration, not device identity.
     doc.pop("ui_hints", None)
     doc.pop("config_file", None)
-    configs = {c["name"]: c for c in doc.get("configuration", [])}
-    configs["SL_SIDEWALK_COMMON_DEFAULT_LINK_TYPE"] = {
-        "name": "SL_SIDEWALK_COMMON_DEFAULT_LINK_TYPE", "value": "SL_SIDEWALK_LINK_BLE"}
-    doc["configuration"] = list(configs.values())
+    # SLC can declare the same configuration with different board conditions.
+    # Preserve those entries (notably the 16 KiB xG24 BLE FreeRTOS heap).
+    doc["configuration"] = [c for c in doc.get("configuration", [])
+                            if c["name"] != "SL_SIDEWALK_COMMON_DEFAULT_LINK_TYPE"]
+    doc["configuration"].append({"name": "SL_SIDEWALK_COMMON_DEFAULT_LINK_TYPE",
+                                 "value": "SL_SIDEWALK_LINK_BLE"})
     # Keep the adapted file beside upstream so SDK-relative paths stay valid.
     adapted = original.with_name("brd2703a_sidewalk_ble.slcp")
     adapted.write_text(yaml.safe_dump(doc, sort_keys=False))
@@ -111,9 +114,17 @@ def main():
     for forbidden in ("SL_FSK_SUPPORTED", "SL_CSS_SUPPORTED"):
         if forbidden in compile_text:
             raise RuntimeError(f"Unexpected radio compiler define: {forbidden}")
+    maps = list(cmake_dir.rglob("brd2703a_sidewalk_ble.map"))
+    if len(maps) != 1:
+        raise RuntimeError("Missing or ambiguous application linker map")
+    heap = re.findall(r"^\s*\.bss\.ucHeap\s+0x[0-9a-f]+\s+(0x[0-9a-f]+)\s+.*heap_4\.c\.obj$",
+                      maps[0].read_text(), re.MULTILINE)
+    if len(heap) != 1 or int(heap[0], 16) != 16384:
+        raise RuntimeError(f"Expected 16 KiB FreeRTOS heap for xG24 BLE, found {heap}")
     (DIAG / "target-checks.json").write_text(json.dumps({
         "part": "EFR32MG24B210F1536IM48", "ble": True, "btn0": True,
-        "btn1": False, "fsk": False, "css": False}, indent=2) + "\n")
+        "btn1": False, "fsk": False, "css": False, "freertos_heap_bytes": 16384},
+        indent=2) + "\n")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     outputs = []
