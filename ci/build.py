@@ -42,11 +42,14 @@ def main():
     gcc = executable("gcc-arm-none-eabi", "arm-none-eabi-gcc")
     cmake = executable("cmake", "cmake")
     ninja = executable("ninja", "ninja")
-    # Java 21 is included on the GitHub Ubuntu runner. Other tools are SLT managed.
-    os.environ["JAVA_HOME"] = os.environ["JAVA_HOME_21_X64"]
-    os.environ["PATH"] = os.pathsep.join(map(str, [Path(os.environ["JAVA_HOME"]) / "bin",
-        slc.parent, gcc.parent, cmake.parent, ninja.parent])) + os.pathsep + os.environ["PATH"]
-    for tool in (slc, gcc, cmake, ninja):
+    commander = executable("commander", "commander")
+    java = executable("java21", "java")
+    os.environ["JAVA_HOME"] = str(java.parent.parent)
+    os.environ["POST_BUILD_EXE"] = str(commander)
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    os.environ["PATH"] = os.pathsep.join(map(str, [java.parent,
+        slc.parent, gcc.parent, cmake.parent, ninja.parent, commander.parent])) + os.pathsep + os.environ["PATH"]
+    for tool in (slc, gcc, cmake, ninja, commander):
         run(tool, "--version")
     run("java", "--version")
     templates = list(sidewalk.rglob("amazon_sidewalk_soc_hello_neighbor.slcp"))
@@ -58,8 +61,8 @@ def main():
     doc["project_name"] = "brd2703a_sidewalk_ble"
     doc["label"] = "BRD2703A Sidewalk BLE prototype"
     doc["quality"] = "experimental"
-    # One real USER button. The SDK's family-level two-button assumption does
-    # not describe this board. Do not map BTN1 to RESET or to an arbitrary pin.
+    # One real USER button. Make the port explicitly single-button even when
+    # upstream uses a conditional BTN1. Never map BTN1 to RESET or another pin.
     doc["component"] = [c for c in doc["component"] if
         not (c["id"] == "simple_button" and "btn1" in c.get("instance", []))
         and not c["id"].startswith("sidewalk_subghz_")
@@ -77,9 +80,24 @@ def main():
     adapted.write_text(yaml.safe_dump(doc, sort_keys=False))
     shutil.copy2(adapted, DIAG / "adapted.slcp")
     generated = ROOT / "build" / "brd2703a_sidewalk_ble"
-    run(slc, "generate", "--help")
     run(slc, "generate", adapted, "--slconf=user.slconf", "--with=brd2703a",
         "--output-type=cmake", "--new-project", "--copy-sources", "-d", generated)
+    for name in ("sl_component_catalog.h", "sl_simple_button_btn0_config.h",
+                 "sl_sidewalk_common_config.h", "toolchain.cmake",
+                 "autogen_toolchain.cmake", "CMakePresets.json"):
+        matches = list(generated.rglob(name))
+        for index, path in enumerate(matches):
+            shutil.copy2(path, DIAG / f"{index}-{name}")
+    catalogs = list(generated.rglob("sl_component_catalog.h"))
+    if len(catalogs) != 1:
+        raise RuntimeError("Missing or ambiguous generated component catalog")
+    catalog = catalogs[0].read_text()
+    for required in ("SL_CATALOG_BTN0_PRESENT", "SL_CATALOG_SIDEWALK_BLE_PRESENT"):
+        if required not in catalog:
+            raise RuntimeError(f"Missing required board component: {required}")
+    for forbidden in ("SL_CATALOG_BTN1_PRESENT", "SL_CATALOG_SIDEWALK_SUBGHZ_"):
+        if forbidden in catalog:
+            raise RuntimeError(f"Unexpected component in BLE-only port: {forbidden}")
     cmake_dir = generated / "cmake_gcc"
     run(cmake, "--workflow", "--preset", "project", cwd=cmake_dir)
     dist = ROOT / "dist"
