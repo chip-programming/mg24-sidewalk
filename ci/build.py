@@ -47,6 +47,7 @@ def main():
     os.environ["JAVA_HOME"] = str(java.parent.parent)
     os.environ["POST_BUILD_EXE"] = str(commander)
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    os.environ["CMAKE_EXPORT_COMPILE_COMMANDS"] = "ON"
     os.environ["PATH"] = os.pathsep.join(map(str, [java.parent,
         slc.parent, gcc.parent, cmake.parent, ninja.parent, commander.parent])) + os.pathsep + os.environ["PATH"]
     for tool in (slc, gcc, cmake, ninja, commander):
@@ -81,7 +82,7 @@ def main():
     shutil.copy2(adapted, DIAG / "adapted.slcp")
     generated = ROOT / "build" / "brd2703a_sidewalk_ble"
     run(slc, "generate", adapted, "--slconf=user.slconf", "--with=brd2703a",
-        "--output-type=cmake", "--new-project", "--copy-sources", "-d", generated)
+        "--output-type=cmake", "--toolchain=gcc", "--new-project", "--copy-sources", "-d", generated)
     for name in ("sl_component_catalog.h", "sl_simple_button_btn0_config.h",
                  "sl_sidewalk_common_config.h", "toolchain.cmake",
                  "autogen_toolchain.cmake", "CMakePresets.json"):
@@ -92,7 +93,7 @@ def main():
     if len(catalogs) != 1:
         raise RuntimeError("Missing or ambiguous generated component catalog")
     catalog = catalogs[0].read_text()
-    for required in ("SL_CATALOG_BTN0_PRESENT", "SL_CATALOG_SIDEWALK_BLE_PRESENT"):
+    for required in ("SL_CATALOG_BTN0_PRESENT", "SL_CATALOG_BLUETOOTH_PRESENT"):
         if required not in catalog:
             raise RuntimeError(f"Missing required board component: {required}")
     for forbidden in ("SL_CATALOG_BTN1_PRESENT", "SL_CATALOG_SIDEWALK_SUBGHZ_"):
@@ -100,6 +101,19 @@ def main():
             raise RuntimeError(f"Unexpected component in BLE-only port: {forbidden}")
     cmake_dir = generated / "cmake_gcc"
     run(cmake, "--workflow", "--preset", "project", cwd=cmake_dir)
+    commands = list(cmake_dir.rglob("compile_commands.json"))
+    if len(commands) != 1:
+        raise RuntimeError("Missing or ambiguous compile command database")
+    compile_text = commands[0].read_text()
+    for required in ("EFR32MG24B210F1536IM48", "SL_BLE_SUPPORTED"):
+        if required not in compile_text:
+            raise RuntimeError(f"Missing target compiler define: {required}")
+    for forbidden in ("SL_FSK_SUPPORTED", "SL_CSS_SUPPORTED"):
+        if forbidden in compile_text:
+            raise RuntimeError(f"Unexpected radio compiler define: {forbidden}")
+    (DIAG / "target-checks.json").write_text(json.dumps({
+        "part": "EFR32MG24B210F1536IM48", "ble": True, "btn0": True,
+        "btn1": False, "fsk": False, "css": False}, indent=2) + "\n")
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     outputs = []
