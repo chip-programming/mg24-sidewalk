@@ -1,0 +1,18 @@
+# Build output and downloaded SDK packages
+/build/
+/dist/
+/diagnostics/
+/autogen/
+/user.slconf
+__pycache__/
+# Device identity and cloud credentials must stay off GitHub.
+/private/
+/secrets/
+/credentials/
+*.pem
+*.key
+*mfg*.s37
+*mfg*.bin
+certificate.json
+device_profile.json
+wireless_device.json

@@ -1,0 +1,53 @@
+name: Build BRD2703A BLE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: brd2703a-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Download official SLT
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/slt" diagnostics
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/slt.zip" \
+            https://www.silabs.com/documents/public/software/slt-cli-1.2.3-linux-x64.zip
+          echo '62d87094379b88781bd24e681ad41ffd1e89e572d099d518e92947ebec117796'"  $RUNNER_TEMP/slt.zip" | sha256sum --check
+          sha256sum "$RUNNER_TEMP/slt.zip" | tee diagnostics/slt-download.sha256
+          unzip -q "$RUNNER_TEMP/slt.zip" -d "$RUNNER_TEMP/slt"
+          SLT_BIN=$(find "$RUNNER_TEMP/slt" -type f -name slt -print -quit)
+          test -n "$SLT_BIN"
+          chmod +x "$SLT_BIN"
+          dirname "$SLT_BIN" >> "$GITHUB_PATH"
+      - name: Inspect official package catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          slt --version
+          slt install --help
+          slt list --help
+          slt where --help
+          slt locate --help
+          slt list > diagnostics/packages.txt
+          cat diagnostics/packages.txt
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: brd2703a-build-diagnostics
+          path: diagnostics/
+          retention-days: 7
+          if-no-files-found: warn
