@@ -32,17 +32,31 @@ jobs:
           test -n "$SLT_BIN"
           chmod +x "$SLT_BIN"
           dirname "$SLT_BIN" >> "$GITHUB_PATH"
-      - name: Inspect official package catalog
+      - name: Install SDK and build tools
         shell: bash
         run: |
           set -euo pipefail
           slt --version
-          slt install --help
-          slt list --help
-          slt where --help
-          slt locate --help
-          slt list > diagnostics/packages.txt
-          cat diagnostics/packages.txt
+          slt list simplicity-sdk sidewalk --versions | tee diagnostics/packages.txt
+          RECIPE=pkg.slt
+          if [ -f pkg.lock ]; then RECIPE=pkg.lock; fi
+          slt install -f "$RECIPE" --non-interactive 2>&1 | tee diagnostics/install.log
+          cp pkg.lock diagnostics/
+          cp autogen/pkg.slconf diagnostics/
+          slt locate --json > diagnostics/installed.json
+      - name: Generate and build BRD2703A BLE
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install PyYAML==6.0.2
+          python3 -u ci/build.py 2>&1 | tee diagnostics/build.log
+      - name: Upload application firmware
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: brd2703a-sidewalk-ble-${{ github.sha }}
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error
       - name: Upload diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
